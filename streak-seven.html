@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Streak Seven</title>
+<meta name="claude:search" content="A pass-and-play push-your-luck card game for one phone or tablet. Enter the players, then hit or stay and avoid drawing the same number twice. First to 200 points wins.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#e6f0ee;--ink:#0f3b40;--panel:#fff;--go:#0f6b6f;--on:#fff;--warn:#c2364f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d2a2e;--ink:#e8f4f2;--panel:#16393e;--go:#63d2c6;--on:#07282b;--warn:#ff8798}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d2a2e;--ink:#e8f4f2;--panel:#16393e;--go:#63d2c6;--on:#07282b;--warn:#ff8798}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:16px}
+h1{font-size:2.6rem;font-weight:800;line-height:1;margin:8px 0 16px}h2{margin:8px 0}
+button,input,select{font:inherit;font-weight:600;border-radius:12px;padding:12px 16px;border:2px solid var(--go)}
+button{background:var(--go);color:var(--on);cursor:pointer}button.alt{background:transparent;color:var(--ink)}
+input,select{background:var(--panel);color:var(--ink);width:100%;box-sizing:border-box;margin:4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.row button{flex:1}
+.p{background:var(--panel);border-radius:14px;padding:10px 12px;margin:8px 0;border:3px solid transparent}
+.p.now{border-color:var(--go)}.p header{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.c{display:inline-grid;place-items:center;min-width:34px;height:48px;padding:0 4px;margin:6px 4px 0 0;background:#fffdf7;color:hsl(var(--h) 70% 30%);border:2px solid currentColor;border-radius:7px;font-weight:800;font-size:1.25rem}
+.out{opacity:.55}.msg{min-height:2.8em;font-weight:600}.bad{color:var(--warn)}
+</style></head><body><main id="app"></main>
+<script>
+const $=document.getElementById('app'),KEY='streak7';let S=null,names=['',''];
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const nm=i=>esc(S.names[i]);
+const label=c=>({F:'Freeze',T:'Flip three',S:'Second chance',x:'×2'}[c]||c);
+const isNum=c=>typeof c=='number';
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function deck(){const d=[0,'+2','+4','+6','+8','+10','x','F','F','F','T','T','T','S','S','S'];for(let n=1;n<13;n++)for(let i=0;i<n;i++)d.push(n);return shuffle(d)}
+function draw(){if(!S.deck.length){S.deck=shuffle(S.disc);S.disc=[]}return S.deck.pop()}
+function score(h){if(h.st=='bust')return 0;let v=h.n.reduce((a,b)=>a+b,0);if(h.m.includes('x'))v*=2;for(const m of h.m)if(m!='x')v+=+m;return v+(h.n.length==7?15:0)}
+const live=()=>S.h.map((h,i)=>i).filter(i=>S.h[i].st=='in');
+function newRound(){if(S.h)for(const h of S.h){S.disc.push(...h.n,...h.m);if(h.sc)S.disc.push('S')}
+ const n=S.names.length;S.h=S.names.map(()=>({n:[],m:[],sc:false,st:'in'}));
+ S.round++;S.dealer=(S.dealer+1)%n;S.turn=S.dealer;S.adv=true;S.over=false;
+ S.q=S.names.map((_,i)=>({t:'deal',p:(S.dealer+1+i)%n}));S.msg=nm(S.dealer)+' deals. Everyone gets one card.'}
+function give(p,c){const h=S.h[p];S.msg=nm(p)+' drew '+label(c)+'.';
+ if(isNum(c)){if(h.n.includes(c)){if(h.sc){h.sc=false;S.disc.push(c,'S');S.msg+=' Second chance saves them.'}else{h.n.push(c);h.st='bust';S.msg+=' Bust!'}}
+  else{h.n.push(c);if(h.n.length==7){S.flip7=p;end()}}}
+ else if(c=='F'||c=='T')S.q.unshift({t:'act',p,c});
+ else if(c=='S'){if(!h.sc)h.sc=true;else if(live().some(i=>!S.h[i].sc))S.q.unshift({t:'act',p,c});else S.disc.push(c)}
+ else h.m.push(c)}
+function end(){if(S.over)return;S.over=true;S.q=[];S.h.forEach((h,i)=>S.total[i]+=score(h));
+ const top=Math.max(...S.total),w=S.total.filter(t=>t==top).length;
+ S.win=top>=200&&w==1?S.total.indexOf(top):null}
+function settle(){if(S.over)return;S.q=S.q.filter(t=>{const ok=S.h[t.p].st=='in';if(!ok){if(t.c)S.disc.push(t.c);if(t.held)S.disc.push(...t.held)}return ok});
+ if(!live().length)return end();
+ if(!S.q.length&&S.adv){const n=S.names.length;do S.turn=(S.turn+1)%n;while(S.h[S.turn].st!='in');S.adv=false}}
+function flip(){const t=S.q.shift(),before=S.q.length,c=draw();
+ if(t.t=='deal')return give(t.p,c);
+ t.left--;if(c=='F'||c=='T'){t.held.push(c);S.msg=nm(t.p)+' drew '+label(c)+'. It waits until the three cards are done.'}else give(t.p,c);
+ if(S.over)return;const at=S.q.length-before;
+ if(S.h[t.p].st!='in')S.disc.push(...t.held);
+ else if(t.left)S.q.splice(at,0,t);
+ else S.q.splice(at,0,...t.held.map(c=>({t:'act',p:t.p,c})))}
+function act(a,v){
+ if(a=='flip')flip();
+ else if(a=='hit'){S.adv=true;S.q=[{t:'deal',p:S.turn}];flip()}
+ else if(a=='stay'){S.h[S.turn].st='stay';S.adv=true;S.msg=nm(S.turn)+' stays.'}
+ else if(a=='pick'){const t=S.q.shift();
+  if(t.c=='S'){S.h[v].sc=true;S.msg=nm(v)+' gets a second chance.'}
+  else{S.disc.push(t.c);if(t.c=='F'){S.h[v].st='stay';S.msg=nm(v)+' is frozen and banks their points.'}
+  else{S.q.unshift({t:'flip',p:v,left:3,held:[]});S.msg=nm(v)+' must flip three cards.'}}}
+ else if(a=='next')newRound();
+ else if(a=='again'){start(S.names)}
+ else if(a=='quit'){S=null;names=['','']}
+ settle();render()}
+function start(list){S={names:list,total:list.map(()=>0),deck:deck(),disc:[],round:0,dealer:-1};newRound();settle();render()}
+const card=c=>`<span class="c" style="--h:${isNum(c)?c*29:200}">${label(c)}</span>`;
+const btn=(t,a,v,cls='')=>`<button class="${cls}" data-a="${a}" data-v="${v??''}">${t}</button>`;
+function setup(){$.innerHTML=`<h1>Streak Seven</h1><label>Number of players<select id="num">${Array.from({length:16},(_,i)=>`<option ${i+3==Math.max(3,names.length)?'selected':''}>${i+3}</option>`).join('')}</select></label><div id="names"></div><div class="row"><button id="go">Start game</button></div>`;
+ const num=$.querySelector('#num'),box=$.querySelector('#names');
+ const fields=()=>{names=Array.from({length:+num.value},(_,i)=>names[i]||'');box.innerHTML=names.map((n,i)=>`<input maxlength="16" aria-label="Name of player ${i+1}" placeholder="Player ${i+1}" value="${esc(n)}">`).join('');[...box.children].forEach((el,i)=>el.oninput=()=>names[i]=el.value)};
+ num.onchange=fields;fields();
+ $.querySelector('#go').onclick=()=>start(names.map((n,i)=>n.trim()||'Player '+(i+1)))}
+function render(){try{S?localStorage.setItem(KEY,JSON.stringify(S)):localStorage.removeItem(KEY)}catch(e){}
+ if(!S)return setup();const t=S.q[0];let ctl='';
+ if(S.over){const seven=S.h.findIndex(h=>h.n.length==7&&h.st!='bust');
+  ctl=(seven>=0?`<h2>${nm(seven)} got seven! +15</h2>`:'')+(S.win!=null?`<h2>${nm(S.win)} wins with ${S.total[S.win]} points</h2><div class="row">${btn('Play again','again')}</div>`:`<h2>Round ${S.round} is over</h2><div class="row">${btn('Start next round','next')}</div>`)}
+ else if(t&&t.t=='act'){const list=live().filter(i=>t.c!='S'||!S.h[i].sc);
+  ctl=`<h2>${nm(t.p)}, who gets ${label(t.c)}?</h2><div class="row">${list.map(i=>btn(nm(i),'pick',i)).join('')}</div>`}
+ else if(t)ctl=`<div class="row">${btn('Flip card for '+nm(t.p),'flip')}</div>`;
+ else ctl=`<h2>${nm(S.turn)}’s turn</h2><div class="row">${btn('Hit','hit')}${btn('Stay on '+score(S.h[S.turn]),'stay',null,'alt')}</div>`;
+ const cur=S.over?-1:t?t.p:S.turn;
+ $.innerHTML=`<div class="msg" aria-live="polite">${S.msg}</div>${ctl}`+S.h.map((h,i)=>`<section class="p ${i==cur?'now':''} ${h.st!='in'?'out':''}"><header><span>${nm(i)}${h.st=='bust'?' <b class="bad">bust</b>':h.st=='stay'?' (stayed)':''}</span><span>${S.over?'+':'round '}${score(h)}, total ${S.total[i]}</span></header>${[...h.n,...h.m,...(h.sc?['S']:[])].map(card).join('')}</section>`).join('')+`<p>Round ${S.round}. ${S.deck.length} cards left in the deck.</p><div class="row">${btn('End game','ask',null,'alt')}</div>`}
+$.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.dataset.a=='ask'){b.textContent='Tap again to end game';b.dataset.a='quit';return}act(b.dataset.a,+b.dataset.v)};
+render();
+</script></body></html>
